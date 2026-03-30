@@ -1,14 +1,16 @@
 """
 server.agent — Agent execution for noclaw-mac.
 
-Supports two execution modes:
+Supports three execution modes:
 - CLI (default): Runs Claude Code CLI as subprocess with stream-json output.
 - SDK: Runs Claude Agent SDK programmatically. Fast, no terminal visibility.
+- Codex: Runs OpenAI Codex CLI as subprocess with JSON event output.
 
 Usage:
     from server.agent import run_task, Task, SessionResult, SessionStatus
 
     result = await run_task(Task(prompt="Check my email"))
+    result = await run_task(Task(prompt="Write code", execution_mode="codex"))
 """
 
 import asyncio
@@ -66,6 +68,18 @@ async def run_task(
             system_prompt=system_prompt,
             timeout=timeout,
             visible=config.cli_visible,
+        )
+    elif task.execution_mode == "codex":
+        from .codex_session import run_codex_session
+
+        timeout = task.timeout or config.codex_timeout
+        return await run_codex_session(
+            agent_id=agent_id,
+            task=task,
+            workspace=workspace,
+            model=model,
+            system_prompt=system_prompt,
+            timeout=timeout,
         )
     else:
         from .sdk_session import run_sdk_session

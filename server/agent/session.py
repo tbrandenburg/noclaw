@@ -21,6 +21,7 @@ class SessionStatus(str, Enum):
 @dataclass
 class SessionResult:
     """Result from a completed agent session."""
+
     agent_id: str
     status: SessionStatus
     response: str = ""
@@ -54,11 +55,12 @@ class SessionResult:
 @dataclass
 class Task:
     """A task to be executed by an agent."""
+
     prompt: str
     agent_id: Optional[str] = None
     model: Optional[str] = None
     workspace: Optional[Path] = None
     system_prompt: Optional[str] = None
     timeout: Optional[int] = None
-    execution_mode: str = "cli"  # "cli" (default) or "sdk"
+    execution_mode: str = "cli"  # "cli" (default), "sdk", or "codex"
     resume_session_id: Optional[str] = None  # Resume a previous CLI session

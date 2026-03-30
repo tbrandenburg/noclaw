@@ -20,6 +20,13 @@
 npm install -g @anthropic-ai/claude-code agent-browser
 ```
 
+### Install Codex CLI (optional — for Codex execution mode)
+```bash
+npm install -g @openai/codex
+```
+
+Then authenticate by running `codex` once interactively. Credentials are stored in `~/.codex/auth.json` — no API key in `.env` is needed.
+
 ### Get Your OAuth Token
 ```bash
 claude setup-token

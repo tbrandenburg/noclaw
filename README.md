@@ -24,6 +24,7 @@ The interactive setup handles dependencies, `.env` configuration, and optional T
 
 - **CLI Agent** — Runs Claude Code CLI as a subprocess with structured JSON output
 - **SDK Agent** — Optional fast programmatic execution via Claude Agent SDK
+- **Codex Agent** — Optional OpenAI Codex CLI execution mode (`codex exec --json`)
 - **CLI Client** — `noclaw send`, `noclaw reply`, `noclaw status` from any machine
 - **Session Resume** — Multi-turn conversations with `noclaw reply`
 - **Mac App Control** — Screenshots, clicks, typing via Peekaboo

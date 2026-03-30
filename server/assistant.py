@@ -3,7 +3,16 @@
 Personal Assistant Core - Minimal, security-first AI assistant
 """
 
-from fastapi import FastAPI, Request, HTTPException, BackgroundTasks, Depends, Header, Body, Cookie
+from fastapi import (
+    FastAPI,
+    Request,
+    HTTPException,
+    BackgroundTasks,
+    Depends,
+    Header,
+    Body,
+    Cookie,
+)
 from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel
 from typing import Optional, Dict, Any, List
@@ -37,14 +46,20 @@ logger = logging.getLogger(__name__)
 app = FastAPI(title="Personal Assistant", version="0.1.0")
 
 
-def verify_api_key(request: Request, x_api_key: str = Header(None), authorization: str = Header(None)):
+def verify_api_key(
+    request: Request, x_api_key: str = Header(None), authorization: str = Header(None)
+):
     """Verify API key if NOCLAW_API_KEY is set. Also accepts valid dashboard cookie. No-op in dev mode (unset)."""
     expected = os.getenv("NOCLAW_API_KEY")
     if not expected:
         return
     if x_api_key == expected:
         return
-    if authorization and authorization.startswith("Bearer ") and authorization[7:] == expected:
+    if (
+        authorization
+        and authorization.startswith("Bearer ")
+        and authorization[7:] == expected
+    ):
         return
     if _verify_dashboard_cookie(request):
         return
@@ -76,20 +91,23 @@ def _verify_dashboard_cookie(request: Request) -> bool:
 
 class WebhookRequest(BaseModel):
     """Universal webhook request format"""
+
     message: str = ""
     user: Optional[str] = None  # Optional user identifier (used to build channel name)
     channel: Optional[str] = None  # Channel name (default: "api" or "api_{user}")
     context: Optional[Dict[str, Any]] = {}
     callback_url: Optional[str] = None
-    model_hint: Optional[str] = None  # "haiku", "sonnet", "opus"
-    mode: Optional[str] = None  # "cli" (default) or "sdk"
+    model_hint: Optional[str] = (
+        None  # "haiku", "sonnet", "opus", "codex", "codex-mini", "gpt4o"
+    )
+    mode: Optional[str] = None  # "cli" (default), "sdk", or "codex"
     resume: Optional[str] = None  # Resume a previous CLI session by session_id
     # Parallel execution
     tasks: Optional[List[str]] = None  # Multiple prompts to run in parallel
     max_agents: Optional[int] = None  # Max concurrent agents (default: 4)
 
     model_config = {
-        'protected_namespaces': ()  # Allow field names like model_hint
+        "protected_namespaces": ()  # Allow field names like model_hint
     }
 
 
@@ -121,7 +139,9 @@ class PersonalAssistant:
         self.agent_timeout = int(os.getenv("AGENT_TIMEOUT", "300"))
         _log_file = os.getenv("AGENT_LOG_FILE")
         self.agent_log_file = Path(_log_file) if _log_file else None
-        self.heartbeat = HeartbeatScheduler(self, default_interval=1800)  # 30 min default
+        self.heartbeat = HeartbeatScheduler(
+            self, default_interval=1800
+        )  # 30 min default
         self.dashboard = Dashboard(self)  # Monitoring dashboard
         self.channels = []  # Auto-discovered channel plugins
 
@@ -143,9 +163,14 @@ class PersonalAssistant:
 
     # Model hint → full model ID
     MODEL_MAP = {
+        # Claude models
         "haiku": "claude-haiku-4-5",
         "sonnet": "claude-sonnet-4-5",
         "opus": "claude-opus-4-6",
+        # Codex models (auth via ~/.codex/auth.json OAuth)
+        "codex": "gpt-5.3",
+        "codex-mini": "codex-mini-latest",
+        "gpt4o": "gpt-4o",
     }
 
     def _resolve_model(self, model_hint: Optional[str] = None) -> str:
@@ -165,7 +190,9 @@ class PersonalAssistant:
         return "\n\n".join(parts)
 
     @staticmethod
-    def _build_prompt(message: str, channel: str, history: list, extra_context: dict) -> str:
+    def _build_prompt(
+        message: str, channel: str, history: list, extra_context: dict
+    ) -> str:
         """Build enhanced prompt with channel info, history, and context."""
         parts = []
 
@@ -188,11 +215,15 @@ class PersonalAssistant:
 
         return "\n".join(parts)
 
-    async def process_message(self, channel: str, message: str,
-                              extra_context: Dict = None,
-                              model_hint: Optional[str] = None,
-                              mode: Optional[str] = None,
-                              resume_session_id: Optional[str] = None) -> Dict:
+    async def process_message(
+        self,
+        channel: str,
+        message: str,
+        extra_context: Dict = None,
+        model_hint: Optional[str] = None,
+        mode: Optional[str] = None,
+        resume_session_id: Optional[str] = None,
+    ) -> Dict:
         """Process a message from a channel"""
 
         # Ensure channel is tracked
@@ -215,7 +246,12 @@ class PersonalAssistant:
         try:
             execution_mode = mode or os.getenv("DEFAULT_AGENT_MODE", "cli")
             session_result = await run_task(
-                Task(prompt=prompt, system_prompt=system_prompt or None, execution_mode=execution_mode, resume_session_id=resume_session_id),
+                Task(
+                    prompt=prompt,
+                    system_prompt=system_prompt or None,
+                    execution_mode=execution_mode,
+                    resume_session_id=resume_session_id,
+                ),
                 workspace=workspace,
                 config=AgentConfig(
                     default_model=model,
@@ -225,7 +261,9 @@ class PersonalAssistant:
             )
 
             if session_result.status in (SessionStatus.ERROR, SessionStatus.TIMEOUT):
-                raise RuntimeError(session_result.error or f"Agent {session_result.status.value}")
+                raise RuntimeError(
+                    session_result.error or f"Agent {session_result.status.value}"
+                )
 
             result = {
                 "response": session_result.response,
@@ -251,10 +289,14 @@ class PersonalAssistant:
             logger.error(f"Error processing message for {channel}: {e}")
             raise
 
-    async def process_parallel(self, channel: str, tasks: List[str],
-                               model_hint: Optional[str] = None,
-                               mode: Optional[str] = None,
-                               max_agents: int = 4) -> Dict:
+    async def process_parallel(
+        self,
+        channel: str,
+        tasks: List[str],
+        model_hint: Optional[str] = None,
+        mode: Optional[str] = None,
+        max_agents: int = 4,
+    ) -> Dict:
         """Process multiple tasks in parallel."""
         import asyncio
 
@@ -279,7 +321,7 @@ class PersonalAssistant:
                 Task(
                     prompt=prompt,
                     system_prompt=system_prompt or None,
-                    agent_id=f"agent-{i+1}",
+                    agent_id=f"agent-{i + 1}",
                     execution_mode=execution_mode,
                 ),
                 workspace=workspace,
@@ -308,6 +350,7 @@ class PersonalAssistant:
     async def start_channels(self):
         """Discover and start configured channel plugins."""
         from .channels import discover_channels
+
         for channel_cls in discover_channels():
             try:
                 channel = channel_cls(self)
@@ -352,11 +395,7 @@ async def shutdown_event():
 @app.get("/")
 async def root():
     """Root endpoint"""
-    return {
-        "name": "Personal Assistant",
-        "version": "0.1.0",
-        "status": "running"
-    }
+    return {"name": "Personal Assistant", "version": "0.1.0", "status": "running"}
 
 
 @app.get("/health")
@@ -368,7 +407,7 @@ async def health():
     health_status = {
         "status": "healthy",
         "timestamp": datetime.utcnow().isoformat(),
-        "checks": {}
+        "checks": {},
     }
 
     # Check database connection
@@ -384,17 +423,22 @@ async def health():
         health_status["status"] = "degraded"
 
     # Check Claude authentication
-    token_configured = bool(os.getenv("CLAUDE_CODE_OAUTH_TOKEN") or os.getenv("ANTHROPIC_API_KEY"))
+    token_configured = bool(
+        os.getenv("CLAUDE_CODE_OAUTH_TOKEN") or os.getenv("ANTHROPIC_API_KEY")
+    )
     health_status["checks"]["auth"] = "ok" if token_configured else "missing"
     if not token_configured:
         health_status["status"] = "degraded"
 
     # Check heartbeat status
-    health_status["checks"]["heartbeat"] = "running" if assistant.heartbeat.running else "stopped"
+    health_status["checks"]["heartbeat"] = (
+        "running" if assistant.heartbeat.running else "stopped"
+    )
 
     # Check disk space
     try:
         import shutil
+
         total, used, free = shutil.disk_usage("/")
         free_gb = free // (2**30)
         health_status["checks"]["disk_space"] = f"{free_gb}GB free"
@@ -547,13 +591,16 @@ async def get_task_history(task_name: str, limit: int = 20):
     with sqlite3.connect(assistant.db_path) as conn:
         conn.row_factory = sqlite3.Row
         cursor = conn.cursor()
-        cursor.execute("""
+        cursor.execute(
+            """
             SELECT id, timestamp, message, response, model_used, tokens_used
             FROM message_history
             WHERE channel = 'heartbeat' AND message LIKE ?
             ORDER BY timestamp DESC
             LIMIT ?
-        """, (f"[TASK: {task_name}]%", limit))
+        """,
+            (f"[TASK: {task_name}]%", limit),
+        )
         rows = [dict(row) for row in cursor.fetchall()]
 
     return {"task": task_name, "history": rows}
@@ -579,7 +626,7 @@ async def delete_message(channel: str, message_id: int):
         cursor = conn.cursor()
         cursor.execute(
             "DELETE FROM message_history WHERE id = ? AND channel = ?",
-            (message_id, channel)
+            (message_id, channel),
         )
         conn.commit()
         if cursor.rowcount == 0:
@@ -605,7 +652,7 @@ async def enable_heartbeat(interval: Optional[int] = 1800):
     return {
         "status": "enabled",
         "interval": interval,
-        "description": f"Heartbeat will run every {interval} seconds"
+        "description": f"Heartbeat will run every {interval} seconds",
     }
 
 
@@ -631,6 +678,7 @@ async def heartbeat_status():
 async def list_sessions():
     """List active agent sessions."""
     from .agent import registry
+
     sessions = registry.list_active()
     return {
         "sessions": [s.to_dict() for s in sessions],
@@ -698,9 +746,13 @@ async def get_session_logs(session_name: str, lines: int = 500):
 async def kill_session(session_name: str):
     """Kill a running agent session."""
     from .agent import registry
+
     if registry.kill(session_name):
         return {"status": "killed", "session": session_name}
-    raise HTTPException(status_code=404, detail=f"Session '{session_name}' not found or already finished")
+    raise HTTPException(
+        status_code=404,
+        detail=f"Session '{session_name}' not found or already finished",
+    )
 
 
 @app.get("/dashboard")
@@ -736,7 +788,7 @@ async def dashboard_stream(request: Request):
         headers={
             "Cache-Control": "no-cache",
             "Connection": "keep-alive",
-        }
+        },
     )
 
 
@@ -795,9 +847,11 @@ async def send_callback(url: str, data: Dict):
 web_ui_dist = PROJECT_ROOT / "web-ui" / "dist"
 if web_ui_dist.exists():
     from starlette.staticfiles import StaticFiles
+
     app.mount("/ui", StaticFiles(directory=str(web_ui_dist), html=True), name="web-ui")
 
 
 if __name__ == "__main__":
     import uvicorn
+
     uvicorn.run(app, host="0.0.0.0", port=3000)

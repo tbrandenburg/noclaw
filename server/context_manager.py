@@ -58,7 +58,6 @@ class ContextManager:
                 )
             """)
 
-
             conn.commit()
             logger.info("Database schema initialized")
 
@@ -67,33 +66,58 @@ class ContextManager:
         with sqlite3.connect(self.db_path) as conn:
             cursor = conn.cursor()
 
-            cursor.execute("""
+            cursor.execute(
+                """
                 INSERT INTO channels (channel) VALUES (?)
                 ON CONFLICT(channel) DO UPDATE SET last_active = CURRENT_TIMESTAMP
-            """, (channel,))
+            """,
+                (channel,),
+            )
             conn.commit()
 
-    def add_message(self, channel: str, message: str, response: str, metadata: Dict = None,
-                   model_used: str = None, tokens_used: int = None):
+    def add_message(
+        self,
+        channel: str,
+        message: str,
+        response: str,
+        metadata: Dict = None,
+        model_used: str = None,
+        tokens_used: int = None,
+    ):
         """Add message to history and check if archival is needed"""
         self.ensure_channel(channel)
 
         with sqlite3.connect(self.db_path) as conn:
             cursor = conn.cursor()
-            cursor.execute("""
+            cursor.execute(
+                """
                 INSERT INTO message_history (channel, message, response, model_used, tokens_used, metadata)
                 VALUES (?, ?, ?, ?, ?, ?)
-            """, (channel, message, response, model_used, tokens_used, json.dumps(metadata or {})))
+            """,
+                (
+                    channel,
+                    message,
+                    response,
+                    model_used,
+                    tokens_used,
+                    json.dumps(metadata or {}),
+                ),
+            )
             conn.commit()
 
             # Check if we need to archive old history
-            cursor.execute("""
+            cursor.execute(
+                """
                 SELECT COUNT(*) FROM message_history WHERE channel = ?
-            """, (channel,))
+            """,
+                (channel,),
+            )
             count = cursor.fetchone()[0]
 
             if count > ARCHIVE_THRESHOLD:
-                logger.info(f"History for {channel} exceeds threshold, archiving old messages")
+                logger.info(
+                    f"History for {channel} exceeds threshold, archiving old messages"
+                )
                 self._archive_old_history(channel, keep_recent=MAX_RECENT_HISTORY)
 
     def get_history(self, channel: str, limit: int = 10) -> List[Dict]:
@@ -107,16 +131,21 @@ class ContextManager:
             conn.row_factory = sqlite3.Row
             cursor = conn.cursor()
 
-            cursor.execute("""
+            cursor.execute(
+                """
                 SELECT * FROM message_history
                 WHERE channel = ?
                 ORDER BY timestamp DESC, id DESC
                 LIMIT ?
-            """, (channel, limit))
+            """,
+                (channel, limit),
+            )
 
             rows = cursor.fetchall()
 
-            columns = [desc[0] for desc in cursor.description] if cursor.description else []
+            columns = (
+                [desc[0] for desc in cursor.description] if cursor.description else []
+            )
 
             return [
                 {
@@ -124,9 +153,13 @@ class ContextManager:
                     "timestamp": row["timestamp"],
                     "message": row["message"],
                     "response": row["response"],
-                    "model_used": row["model_used"] if "model_used" in columns else None,
-                    "tokens_used": row["tokens_used"] if "tokens_used" in columns else None,
-                    "metadata": json.loads(row["metadata"] or "{}")
+                    "model_used": row["model_used"]
+                    if "model_used" in columns
+                    else None,
+                    "tokens_used": row["tokens_used"]
+                    if "tokens_used" in columns
+                    else None,
+                    "metadata": json.loads(row["metadata"] or "{}"),
                 }
                 for row in rows
             ]
@@ -145,11 +178,14 @@ class ContextManager:
             conn.row_factory = sqlite3.Row
             cursor = conn.cursor()
 
-            cursor.execute("""
+            cursor.execute(
+                """
                 SELECT * FROM message_history
                 WHERE channel = ?
                 ORDER BY timestamp DESC
-            """, (channel,))
+            """,
+                (channel,),
+            )
 
             all_messages = [dict(row) for row in cursor.fetchall()]
 
@@ -169,7 +205,7 @@ class ContextManager:
                 "channel": channel,
                 "archived_at": datetime.datetime.now(datetime.UTC).isoformat(),
                 "message_count": len(messages_to_archive),
-                "messages": messages_to_archive
+                "messages": messages_to_archive,
             }
 
             archive_file.write_text(json.dumps(archive_data, indent=2))
@@ -180,10 +216,13 @@ class ContextManager:
             ids_to_delete = [msg["id"] for msg in messages_to_archive]
 
             placeholders = ",".join("?" * len(ids_to_delete))
-            cursor.execute(f"""
+            cursor.execute(
+                f"""
                 DELETE FROM message_history
                 WHERE id IN ({placeholders})
-            """, ids_to_delete)
+            """,
+                ids_to_delete,
+            )
 
             conn.commit()
             logger.info(f"Removed {len(ids_to_delete)} archived messages from database")
@@ -196,15 +235,19 @@ class ContextManager:
             return []
 
         archives = []
-        for archive_file in sorted(conversations_dir.glob("archive_*.json"), reverse=True):
+        for archive_file in sorted(
+            conversations_dir.glob("archive_*.json"), reverse=True
+        ):
             try:
                 data = json.loads(archive_file.read_text())
-                archives.append({
-                    "filename": archive_file.name,
-                    "archived_at": data.get("archived_at"),
-                    "message_count": data.get("message_count"),
-                    "path": str(archive_file)
-                })
+                archives.append(
+                    {
+                        "filename": archive_file.name,
+                        "archived_at": data.get("archived_at"),
+                        "message_count": data.get("message_count"),
+                        "path": str(archive_file),
+                    }
+                )
             except Exception as e:
                 logger.error(f"Error reading archive {archive_file}: {e}")
 
@@ -274,4 +317,10 @@ Reusable tasks are defined as markdown files in `.claude/tasks/`.
 Scheduled tasks run automatically via the heartbeat. On-demand tasks can be
 triggered via the API or by asking through a channel.
 See `TASK-TEMPLATE.md` in the tasks directory for the recommended format.
+
+## Execution Modes
+The webhook API accepts a `mode` field to select the agent execution engine:
+- `"cli"` (default) — Claude Code CLI subprocess (`claude -p --output-format stream-json`)
+- `"sdk"` — Claude Agent SDK (programmatic, no terminal)
+- `"codex"` — OpenAI Codex CLI subprocess (`codex exec --json`)
 """
