@@ -31,8 +31,15 @@ class TelegramBot(Channel):
     def __init__(self, assistant):
         super().__init__(assistant)
         self.bot_token = os.getenv("TELEGRAM_BOT_TOKEN")
-        self.allowed_users = [int(uid.strip()) for uid in os.getenv("TELEGRAM_USER_ID", "").split(",") if uid.strip()]
+        self.allowed_users = [
+            int(uid.strip())
+            for uid in os.getenv("TELEGRAM_USER_ID", "").split(",")
+            if uid.strip()
+        ]
         self.model_hint = os.getenv("TELEGRAM_MODEL_HINT", "sonnet")
+        self.agent_mode = os.getenv("TELEGRAM_AGENT_MODE") or os.getenv(
+            "DEFAULT_AGENT_MODE"
+        )
         self.application = None
 
     async def start(self):
@@ -41,9 +48,13 @@ class TelegramBot(Channel):
         self.application.add_handler(CommandHandler("start", self._cmd_start))
         self.application.add_handler(CommandHandler("help", self._cmd_help))
         self.application.add_handler(CommandHandler("status", self._cmd_status))
-        self.application.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, self._handle_message))
+        self.application.add_handler(
+            MessageHandler(filters.TEXT & ~filters.COMMAND, self._handle_message)
+        )
         self.application.add_handler(MessageHandler(filters.VOICE, self._handle_voice))
-        self.application.add_handler(MessageHandler(filters.Document.ALL, self._handle_document))
+        self.application.add_handler(
+            MessageHandler(filters.Document.ALL, self._handle_document)
+        )
         self.application.add_handler(MessageHandler(filters.PHOTO, self._handle_photo))
 
         await self.application.initialize()
@@ -111,12 +122,15 @@ class TelegramBot(Channel):
 
         try:
             result = await self.assistant.process_message(
-                channel=channel, message=message, model_hint=self.model_hint,
+                channel=channel,
+                message=message,
+                model_hint=self.model_hint,
+                mode=self.agent_mode,
             )
             response = result.get("response", "Sorry, I couldn't process that.")
             if len(response) > 4096:
                 for i in range(0, len(response), 4000):
-                    await update.message.reply_text(response[i:i + 4000])
+                    await update.message.reply_text(response[i : i + 4000])
             else:
                 await update.message.reply_text(response)
         except Exception as e:
@@ -126,9 +140,13 @@ class TelegramBot(Channel):
     async def _handle_voice(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
         if not self._authorized(update.effective_user.id):
             return
-        await update.message.reply_text("Voice messages aren't supported yet. Please send text instead.")
+        await update.message.reply_text(
+            "Voice messages aren't supported yet. Please send text instead."
+        )
 
-    async def _handle_document(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
+    async def _handle_document(
+        self, update: Update, context: ContextTypes.DEFAULT_TYPE
+    ):
         if not self._authorized(update.effective_user.id):
             return
         channel = self._channel_name(update.effective_user.id)
@@ -149,7 +167,10 @@ class TelegramBot(Channel):
             await update.message.chat.send_action("typing")
 
             result = await self.assistant.process_message(
-                channel=channel, message=message, model_hint=self.model_hint,
+                channel=channel,
+                message=message,
+                model_hint=self.model_hint,
+                mode=self.agent_mode,
             )
             await update.message.reply_text(result.get("response", "File received."))
         except Exception as e:
@@ -159,12 +180,17 @@ class TelegramBot(Channel):
     async def _handle_photo(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
         if not self._authorized(update.effective_user.id):
             return
-        await update.message.reply_text("Photo received. Image analysis requires vision capabilities — I can only respond to your caption for now.")
+        await update.message.reply_text(
+            "Photo received. Image analysis requires vision capabilities — I can only respond to your caption for now."
+        )
         if update.message.caption:
             channel = self._channel_name(update.effective_user.id)
             await update.message.chat.send_action("typing")
             result = await self.assistant.process_message(
-                channel=channel, message=update.message.caption, model_hint=self.model_hint,
+                channel=channel,
+                message=update.message.caption,
+                model_hint=self.model_hint,
+                mode=self.agent_mode,
             )
             await update.message.reply_text(result.get("response", "Photo received."))
 
@@ -172,6 +198,8 @@ class TelegramBot(Channel):
         """Send message to user (for heartbeat notifications)."""
         if self.application:
             try:
-                await self.application.bot.send_message(chat_id=telegram_user_id, text=message)
+                await self.application.bot.send_message(
+                    chat_id=telegram_user_id, text=message
+                )
             except Exception as e:
                 logger.error(f"Failed to send Telegram message: {e}")
