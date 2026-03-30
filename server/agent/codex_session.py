@@ -171,10 +171,15 @@ async def run_codex_session(
         elapsed = time.time() - start_time
 
         if proc.returncode != 0 and not response_text:
-            progress_lines = progress_file.read_text().strip().splitlines()
-            error_detail = (
-                progress_lines[-1] if progress_lines else f"exit code {proc.returncode}"
-            )
+            try:
+                progress_lines = progress_file.read_text().strip().splitlines()
+                error_detail = (
+                    progress_lines[-1]
+                    if progress_lines
+                    else f"exit code {proc.returncode}"
+                )
+            except OSError:
+                error_detail = f"exit code {proc.returncode}"
             return SessionResult(
                 agent_id=agent_id,
                 status=SessionStatus.ERROR,

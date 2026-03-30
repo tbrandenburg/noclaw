@@ -168,7 +168,7 @@ class PersonalAssistant:
         "sonnet": "claude-sonnet-4-5",
         "opus": "claude-opus-4-6",
         # Codex models (auth via ~/.codex/auth.json OAuth)
-        "codex": "gpt-5.3",
+        "codex": "gpt-5.3-codex",
         "codex-mini": "codex-mini-latest",
         "gpt4o": "gpt-4o",
     }
